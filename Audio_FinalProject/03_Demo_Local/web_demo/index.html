@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vietnamese Text Normalization Demo</title><link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header class="topbar"><div class="brand-mark">VN</div><div><div class="eyebrow">TTS FRONT-END · LOCAL DEMO</div><h1>Chuẩn hóa văn bản tiếng Việt</h1></div><div class="local-badge"><span></span> Chạy trên máy này</div></header>
+<main class="layout">
+<section class="intro"><div class="intro-copy"><p class="eyebrow">TEXT NORMALIZATION ENGINE</p><h2>Viết như bạn có.<br><em>Đọc tự nhiên hơn.</em></h2><p>Engine nhận diện số, ngày giờ, phần trăm, đơn vị, tần số, viết tắt, mã định danh và biểu thức toán. Kết quả có thể chuyển tiếp vào TTS.</p></div><div class="stat-strip"><div><strong id="statRows">—</strong><span>mẫu trong dataset</span></div><div><strong>10</strong><span>lớp token</span></div><div><strong>Rules</strong><span>+ ngữ cảnh</span></div></div></section>
+<section class="workspace">
+<div class="panel editor-panel"><div class="panel-head"><div><span class="step">01</span><h3>Văn bản đầu vào</h3></div><button class="text-button" id="clearBtn">Xóa nội dung</button></div>
+<textarea id="inputText" spellcheck="false" placeholder="Ví dụ: Ngày 12/09/2026, thiết bị hoạt động ở 3.5 GHz và 16 kHz. PGS.TS. An kiểm tra biểu thức A = {x ∈ R | 2 < x < 5}."></textarea>
+<div class="input-controls"><label class="select-wrap"><span>Chế độ nhận diện</span><select id="modeSelect"><option value="auto">Tự nhận diện theo ngữ cảnh</option><option value="token">Ép lớp cho một token</option></select></label><label class="select-wrap" id="classWrap" hidden><span>Lớp token</span><select id="classSelect"></select></label><button class="primary-button" id="normalizeBtn"><span>Chuẩn hóa</span><b>→</b></button></div>
+<div class="examples-head"><span>THỬ NHANH TỪ DATASET</span><span id="exampleSource">Chọn một lớp</span></div><div class="example-chips" id="exampleChips"></div></div>
+<div class="panel result-panel"><div class="panel-head"><div><span class="step">02</span><h3>Kết quả đọc</h3></div><div class="result-actions"><button class="icon-button" id="speakBtn" title="Đọc thử bằng giọng trình duyệt">▶ Nghe thử</button><button class="icon-button" id="copyBtn" title="Sao chép">Sao chép</button></div></div>
+<div id="outputText" class="output-text empty">Kết quả chuẩn hóa sẽ xuất hiện ở đây.</div><div class="result-meta"><span class="pulse"></span><span id="resultStatus">Sẵn sàng</span></div>
+<div class="trace-area"><div class="trace-title">TOKEN ĐÃ NHẬN DIỆN <span id="traceCount">0</span></div><div id="tokenTrace" class="token-trace"><span class="trace-empty">Chưa có token nào.</span></div></div>
+<div class="tts-note"><div class="note-icon">♪</div><div><strong>Sẵn sàng cho TTS</strong><p>Sao chép kết quả sang hệ thống TTS bạn sử dụng. “Nghe thử” dùng giọng trình duyệt nếu máy hỗ trợ tiếng Việt.</p></div></div></div></section>
+<section class="bottom-grid"><div class="panel class-panel"><div class="panel-head"><div><span class="step">03</span><h3>Phân bố dataset</h3></div><span class="subtle">Theo lớp token</span></div><div id="classBars" class="class-bars"></div></div>
+<div class="panel guide-panel"><div class="panel-head"><div><span class="step">04</span><h3>Quy tắc đọc</h3></div></div><div class="rule-list"><div><b>DATE</b><span>12/09/2026 → ngày mười hai tháng chín năm hai nghìn không trăm hai mươi sáu</span></div><div><b>FREQUENCY</b><span>3.5 GHz → ba phẩy năm ghi ga héc</span></div><div><b>ABBREVIATION</b><span>PGS.TS. → phó giáo sư tiến sĩ</span></div><div><b>MATH</b><span>∈, ∉, ∀, ∩, ∪, tập hợp xác định theo điều kiện…</span></div></div></div></section>
+<footer><span>Vietnamese Text Normalization · Audio & Speech Processing</span><span>Localhost · Văn bản không gửi ra dịch vụ bên ngoài</span></footer>
+</main><div id="toast" class="toast" role="status"></div><script src="/app.js"></script>
+</body></html>
