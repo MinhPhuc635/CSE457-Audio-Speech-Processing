@@ -14,7 +14,7 @@ PROJECT=ROOT.parent
 sys.path.insert(0,str(PROJECT/'02_Engine'))
 from normalization_engine import CLASSES, normalize_text
 WEB=ROOT/'web_demo'
-DATASET=PROJECT/'01_Dataset'/'Vietnamese_TN_WebScraped_3000.csv'
+DATASET=PROJECT/'01_Dataset'/'normalization_dataset.csv'
 def load_rows():
     if not DATASET.exists(): return []
     with DATASET.open('r',encoding='utf-8-sig',newline='') as f: return list(csv.DictReader(f))
@@ -40,12 +40,26 @@ class Handler(BaseHTTPRequestHandler):
         if route.path=='/api/examples':
             cls=(parse_qs(route.query).get('class',[''])[0] or '').upper()
             candidates=[r for r in ROWS if r.get('token_class','').upper()==cls and r.get('raw_sentence','').strip()]
+            if cls=='MATH':
+                from math_examples import build_math_examples
+                dataset_examples=[]
+                seen=set()
+                for row in candidates:
+                    key=row['raw_sentence']
+                    if key in seen: continue
+                    seen.add(key)
+                    dataset_examples.append({**{k:row.get(k,'') for k in
+                        ('raw_sentence','token','token_class','normalized_text','template_id','split')},
+                        'kind':'dataset','category':'Mẫu dataset'})
+                rule_examples=[{**r,'kind':'rule','token_class':'MATH'} for r in build_math_examples()]
+                return self._json({'examples':dataset_examples+rule_examples,
+                    'dataset_count':len(dataset_examples),'rule_count':len(rule_examples)})
             candidates.sort(key=lambda r:(str(r.get('origin_type','')).startswith('synthetic'),r.get('source_name','')))
             out=[]; seen=set()
             for row in candidates:
                 key=row.get('raw_sentence','')
                 if key in seen: continue
-                seen.add(key); out.append({k:row.get(k,'') for k in ('raw_sentence','token','token_class','normalized_text','source_name','source_url','origin_type')})
+                seen.add(key); out.append({k:row.get(k,'') for k in ('raw_sentence','token','token_class','normalized_text','template_id','split','origin_type')})
                 if len(out)>=15: break
             return self._json({'examples':out})
         return self._json({'error':'Không tìm thấy đường dẫn.'},404)

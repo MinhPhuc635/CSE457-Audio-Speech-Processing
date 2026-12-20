@@ -1,33 +1,45 @@
-# Vietnamese Text Normalization trước TTS
+# Chuẩn hóa văn bản tiếng Việt trước TTS
 
-Project được chia theo mục đích sử dụng để dễ chạy demo và trích dẫn khi viết báo cáo.
+Project nhận văn bản tiếng Việt, phát hiện token và xuất chuỗi đọc trước khi đưa vào TTS. Engine xử lý 10 lớp CARDINAL, IDENTIFIER, DATE, TIME, DECIMAL, PERCENT, MEASURE, FREQUENCY, ABBREVIATION và MATH.
 
-## Thư mục
+## Cấu trúc
 
 | Thư mục | Nội dung |
 |---|---|
-| `01_Dataset` | Dataset chính duy nhất, hàng chờ rà soát và CSV mẫu review. Dùng `Vietnamese_TN_WebScraped_3000.csv` cho demo/đánh giá. |
-| `02_Engine` | Bộ luật chuẩn hóa tiếng Việt và nhận diện 10 lớp token. |
-| `03_Demo_Local` | Giao diện web và server local để nhập câu, xem kết quả chuẩn hóa và thử ví dụ từ dataset. |
-| `04_Data_Collection` | Hướng dẫn scraper Colab hiện hành, mã nguồn thu thập/xử lý, manifest URL và ghi chú lịch sử. |
-| `05_Report_Docs` | Kiểm toán dataset, rà soát thủ công, ghi chú nguồn MATH và mức độ sẵn sàng viết báo cáo. |
+| 01_Dataset | Dataset chính, mã sinh template và 30 mẫu rà soát sơ bộ |
+| 02_Engine | Luật chuẩn hóa, bộ phân loại Naive Bayes, mô hình và mã đánh giá |
+| 03_Demo_Local | Giao diện web local và máy chủ Python |
+| 05_Report_Docs | Báo cáo Word và kết quả đánh giá |
+
+## Dữ liệu
+
+Dataset có 2.000 mẫu, 200 mẫu mỗi lớp. Bộ sinh dùng 100 template và seed 20261219. Mỗi dòng có một token mục tiêu và cách đọc của token. Tập train, validation và test chia theo template với tỷ lệ 70%, 10% và 20%. Giá trị token có thể lặp giữa các template. Có 30 mẫu được rà soát sơ bộ với hỗ trợ của trợ lý. Các mẫu khác có trạng thái PENDING.
 
 ## Chạy demo
 
-Mở PowerShell tại `F:\Audio` và chạy:
+Mở PowerShell tại thư mục project rồi chạy:
 
 ```powershell
 .\03_Demo_Local\run_demo.ps1
 ```
 
-Sau đó mở `http://127.0.0.1:8765`. Xem thêm [hướng dẫn demo](03_Demo_Local/README_DEMO.md).
+Mở http://127.0.0.1:8765. Dừng máy chủ bằng Ctrl+C. Demo và engine dùng thư viện chuẩn Python.
 
-## File nên dùng khi làm báo cáo
+## Sinh lại dữ liệu và huấn luyện
 
-- Dataset chính: [Vietnamese_TN_WebScraped_3000.csv](01_Dataset/Vietnamese_TN_WebScraped_3000.csv)
-- Kết quả kiểm toán: [DATASET_AUDIT_LATEST.md](05_Report_Docs/DATASET_AUDIT_LATEST.md)
-- Rà soát mẫu: [MANUAL_SAMPLE_REVIEW.md](05_Report_Docs/MANUAL_SAMPLE_REVIEW.md) và [MANUAL_SAMPLE_REVIEW.csv](01_Dataset/MANUAL_SAMPLE_REVIEW.csv)
-- Mức độ sẵn sàng báo cáo: [PROJECT_REPORT_READINESS.md](05_Report_Docs/PROJECT_REPORT_READINESS.md)
-- Thu thập dữ liệu: [README_colab_scraper_v2.md](04_Data_Collection/README_colab_scraper_v2.md)
+```powershell
+python .\01_Dataset\generate_dataset.py
+python .\01_Dataset\export_review.py
+python .\02_Engine\train_classifier.py
+python .\02_Engine\evaluate.py
+```
 
-Các script xử lý trong `04_Data_Collection` được giữ để truy xuất quy trình. Chúng có thể ghi lại dataset chính khi chạy; hãy xem hướng dẫn tương ứng trước khi chạy. Các file ghi rõ “lịch sử” là tư liệu nguồn, không phải pipeline đang dùng.
+Lệnh sinh dữ liệu ghi lại CSV chính. Bộ phân loại Naive Bayes học từ các mẫu DATE và DECIMAL dạng d.m trong tập train. Engine dùng luật ưu tiên cho cấu trúc rõ ràng và bộ phân loại cho dạng d.m nhập nhằng. Kết quả đánh giá được ghi vào 05_Report_Docs/evaluation_summary.json.
+
+## Giới hạn
+
+Mẫu được sinh theo template và có thể có dấu hiệu ngữ cảnh rõ hơn văn bản tự nhiên. Kết quả test mô tả các template giữ lại. Cần rà soát độc lập và đánh giá thêm trên câu tự nhiên trước khi kết luận khả năng tổng quát hóa. Nút nghe thử dùng giọng của trình duyệt nếu có. Project xuất văn bản cho TTS và chưa huấn luyện mô hình tổng hợp âm thanh.
+
+## Tài liệu tham khảo chính
+
+Y. Yasuda, X. Wang và J. Yamagishi, Investigation of learning abilities on linguistic features in sequence-to-sequence text-to-speech synthesis, 2021. https://doi.org/10.1016/j.csl.2020.101183

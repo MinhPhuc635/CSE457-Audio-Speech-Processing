@@ -7,6 +7,13 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from typing import Iterable
+from context_classifier import load as load_context_model, predict as predict_context
+from math_notation import (GREEK, SYMBOLS, SYMBOL_RE, SCRIPT_PART, SCRIPTED_RE,
+                           SCRIPT_ONLY_RE, LIMIT_RE, PART_RE, decode_part, expand_scripts,
+                           expand_tex_symbols, TEX_ATOM_RE, FUNCTION_RE, FUNCTION_PATTERN,
+                           FUNCTION_NAMES)
+
+CONTEXT_MODEL = load_context_model()
 
 CLASSES = ["CARDINAL", "IDENTIFIER", "DATE", "TIME", "DECIMAL", "PERCENT",
            "MEASURE", "FREQUENCY", "ABBREVIATION", "MATH"]
@@ -30,7 +37,8 @@ ABBREVIATIONS = {
     "gs ts":"giáo sư tiến sĩ", "pgs":"phó giáo sư", "gs":"giáo sư", "ts":"tiến sĩ",
     "ths":"thạc sĩ", "th.s":"thạc sĩ", "bs":"bác sĩ", "ncs":"nghiên cứu sinh",
     "ks":"kỹ sư", "qcvn":"quy chuẩn Việt Nam", "tcvn":"tiêu chuẩn Việt Nam",
-    "cntt":"công nghệ thông tin", "đtvt":"điện tử viễn thông", "cpu":"xê pê u",
+    "cntt":"công nghệ thông tin","ttnt":"trí tuệ nhân tạo","httt":"hệ thống thông tin","ktpm":"kỹ thuật phần mềm","anm":"an ninh mạng","mmt":"mạng máy tính",
+    "đtvt":"điện tử viễn thông", "cpu":"xê pê u",
     "ram":"ram", "rom":"rom", "tts":"ti ti ét", "ai":"ây ai", "rf":"e rờ ép",
     "evn":"e vê en", "bts":"bê tê ét", "dsp":"đê ét pê", "dft":"đê ép tê",
     "fft":"ép ép tê", "fir":"ép ai a", "iir":"ai ai a",
@@ -214,24 +222,47 @@ DATE_SHORT_RE = re.compile(r"(?<![\d/])(?:0?[1-9]|[12]\d|3[01])[/.-](?:0?[1-9]|1
 TIME_RE = re.compile(r"(?<!\d)(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?(?!\d)|(?<!\d)(?:[01]?\d|2[0-3])h(?:[0-5]\d)?(?!\w)|(?<!\d)(?:[01]?\d|2[0-3])\s*giờ(?:\s*[0-5]?\d\s*phút)?(?!\w)", re.I)
 FREQ_RE = re.compile(r"(?<![\w.])\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?\s*(?:GHz|MHz|kHz|Hz)\b", re.I)
 PERCENT_RE = re.compile(r"(?<![\w.])\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?\s*%")
-UNIT_ALTS = "km/h|m/s|m²/s|m³/s|l/s|mmHg|°\\s*[CF]|độ\\s*[CF]|km²|km2|m²|m2|km³|km3|m³|m3|km|cm|mm|kg|mg|g|tấn|ml|lít|l|kW|MW|W|kV|mV|V|mA|A|dB|ms|s|phút|giờ|Mbps|Gbps|GB|MB|TB|ppm|kPa|MPa|Pa|Hz"
+UNIT_ALTS = "km/h|m/s|m²/s|m³/s|l/s|mmHg|°\\s*[CF]|độ\\s*[CF]|km²|km2|m²|m2|km³|km3|m³|m3|km|cm|mm|kg|mg|g|tấn|ml|lít|l|kW|MW|W|kV|mV|V|mA|A|dB|ms|m|s|phút|giờ|Mbps|Gbps|GB|MB|TB|ppm|kPa|MPa|Pa|Hz"
 MEASURE_RE = re.compile(r"(?<![\w.])\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?\s*(?:" + UNIT_ALTS + r")(?![A-Za-zÀ-ỹ])", re.I)
-ABBR_RE = re.compile(r"(?<!\w)(?:PGS\.?\s*TS\.?|P\.GS\.?|GS\.?|TS\.?|ThS\.?|NCS\.?|BS\.?|KS\.?|QCVN|TCVN|CNTT|ĐTVT|DSP|DFT|FFT|FIR|IIR|CPU|RAM|ROM|TTS|AI|RF|EVN|BTS)(?!\w)")
-ID_RE = re.compile(r"(?<!\w)(?:[2-6]G|[A-Z]{1,8}[-/]\d[A-Z0-9/-]*|[A-Z]{1,8}\d[A-Z0-9.-]*|\d+[A-Z])(?!\w)")
+ABBR_RE = re.compile(r"(?<!\w)(?:PGS\.?\s*TS\.?|GS\.?\s*TS\.?|PGS\.?|P\.GS\.?|GS\.?|TS\.?|ThS\.?|NCS\.?|BS\.?|KS\.?|QCVN|TCVN|CNTT|ĐTVT|DSP|DFT|FFT|FIR|IIR|CPU|RAM|ROM|TTS|AI|RF|EVN|BTS)(?!\w)")
+
+def _abbreviation_key(text: str) -> str:
+    return re.sub(r"[.\s]+", "", text).lower()
+
+
+# Derive recognition from the same dictionary used for expansion. Short
+# words and RAM/ROM remain uppercase-only to reduce matches in ordinary prose.
+ABBREVIATION_LOOKUP = {_abbreviation_key(k): v for k, v in ABBREVIATIONS.items()}
+_abbr_keys = sorted((k for k in ABBREVIATION_LOOKUP if k.isalpha()), key=lambda k: (-len(k), k))
+_abbr_ci = [k for k in _abbr_keys if len(k) >= 3 and k not in {"ram", "rom"}]
+_abbr_cs = [k for k in _abbr_keys if k not in _abbr_ci]
+def _abbr_pattern(keys, uppercase=False):
+    return "|".join(r"\.?".join(re.escape(c) for c in (k.upper() if uppercase else k)) for k in keys)
+
+_abbr_alternatives = []
+if _abbr_ci:
+    _abbr_alternatives.append("(?i:" + _abbr_pattern(_abbr_ci) + ")")
+if _abbr_cs:
+    _abbr_alternatives.append(_abbr_pattern(_abbr_cs, uppercase=True))
+if _abbr_alternatives:
+    ABBR_RE = re.compile("(?:" + ABBR_RE.pattern + r"|(?<!\w)(?:" +
+                         "|".join(_abbr_alternatives) + r")(?!\w))")
+ID_RE = re.compile(r"(?<!\w)(?:\d+[A-Z]-[A-Z0-9]+|[2-6]G|[A-Z]{1,8}[-/]\d[A-Z0-9/-]*|[A-Z]{1,8}\d[A-Z0-9.-]*|\d+[A-Z])(?!\w)")
 DECIMAL_RE = re.compile(r"(?<![\w/])[-+]?\d+[.,]\d+(?![\w/])")
-CARDINAL_RE = re.compile(r"(?<![\w/.,])[-+]?\d{1,3}(?:[., ]\d{3})+|(?<![\w/.,])[-+]?\d+(?![\w/.,])")
+CARDINAL_RE = re.compile(r"(?<![\w/.,])[-+]?\d{1,3}(?:[., ]\d{3})+|(?<![\w/.,])[-+]?\d+(?![\w/]|[.,]\d)")
 SET_NAME_PATTERN = r"[A-Za-z](?:[A-Za-z0-9₀-₉ₙ]|_[A-Za-z0-9]+)*\*?"
 SET_LABEL_PATTERN = SET_NAME_PATTERN + r"(?:\s*(?:∪|∩|∖|\\cup|\\cap|\\setminus)\s*" + SET_NAME_PATTERN + r")*"
 SET_RE = re.compile(r"(?<!\w)(?:" + SET_LABEL_PATTERN + r"\s*=\s*)?\{[^{}\n]{1,180}\}")
 TEX_OVERLINE_RE = re.compile(r"\\overline\{[^{}]+\}")
-MATH_EXPR_RE = re.compile(r"(?<![\w/])(?:[A-Za-z][A-Za-z0-9₀-₉⁰¹²³⁴⁵⁶⁷⁸⁹]*|\d+(?:[.,]\d+)?|\([^()\n]+\))(?:\s*(?:[+−×÷=<>≤≥≈≠∈∉⊂⊆∩∪∧∨⇒]|(?<!\w)-(?!\w))\s*(?:[A-Za-z][A-Za-z0-9₀-₉⁰¹²³⁴⁵⁶⁷⁸⁹]*|\d+(?:[.,]\d+)?|\([^()\n]+\))){1,8}(?!\w)")
+MATH_OPERAND = r"(?:" + FUNCTION_PATTERN + r"|[A-Za-zΑ-Ωα-ωϕϑϱϵϖ][A-Za-z0-9]*|\d+(?:[.,]\d+)?[A-Za-z]?|\([^()\n]+\))(?:" + SCRIPT_PART + r")*"
+MATH_EXPR_RE = re.compile(r"(?<![\w/])" + MATH_OPERAND + r"(?:\s*(?:(?:<=|>=|[+−×÷=<>≤≥≈≠∈∉⊂⊆∩∪∧∨⇒±∓⋅·≡≅∝∼≃≪≫⊃⊇⊊⊄⇔→↦⊥∥⊕⊗⊙≲≳≢≜⊨⊢⟂])|(?<!\w)-(?!\w))\s*" + MATH_OPERAND + r"){1,8}(?!\w)")
 FRACTION_RE = re.compile(r"(?<![\w/])\d+\s*/\s*\d+(?![\w/])")
-FRACTION_REL_RE = re.compile(r"(?<![\w/])\d+\s*/\s*\d+\s*(?:∈|∉|=|≠|<|>|≤|≥|⊂|⊆)\s*[A-Za-z](?:[₀-₉])?(?!\w)")
+FRACTION_REL_RE = re.compile(r"(?<![\w/])\d+\s*/\s*\d+\s*(?:<=|>=|∈|∉|=|≠|<|>|≤|≥|⊂|⊆)\s*(?:[A-Za-z](?:[₀-₉])?|\d+(?:[.,]\d+)?)(?!\w)")
 
 
-CARDINALITY_RE = re.compile(r"(?<!\w)\|[^|\n]{1,80}\|\s*(?:=|≈|≠|≤|≥|<|>)\s*\|[^|\n]{1,80}\|(?:\s*[⁰¹²³⁴⁵⁶⁷⁸⁹ⁿ])?")
-ROOT_EXPR_RE = re.compile(r"(?<!\w)√\s*\d+(?:[.,]\d+)?\s*(?:=|≈|≠|≤|≥|<|>)\s*\d+(?:[.,]\d+)?")
-MATH_POWER_EQ_RE = re.compile(r"(?<!\w)(?:\d+(?:[.,]\d+)?|[A-Za-z])(?:[⁰¹²³⁴⁵⁶⁷⁸⁹]|\^\{?\d+\}?)[)]?\s*(?:=|≈|≠|≤|≥|<|>)\s*\d+(?:[.,]\d+)?")
+CARDINALITY_RE = re.compile(r"(?<!\w)\|[^|\n]{1,80}\|\s*(?:<=|>=|=|≈|≠|≤|≥|<|>)\s*\|[^|\n]{1,80}\|(?:\s*[⁰¹²³⁴⁵⁶⁷⁸⁹ⁿ])?")
+ROOT_EXPR_RE = re.compile(r"(?<!\w)√\s*\d+(?:[.,]\d+)?\s*(?:<=|>=|=|≈|≠|≤|≥|<|>)\s*\d+(?:[.,]\d+)?")
+MATH_POWER_EQ_RE = re.compile(r"(?<!\w)(?:\d+(?:[.,]\d+)?|[A-Za-z])(?:[⁰¹²³⁴⁵⁶⁷⁸⁹]|\^\{?\d+\}?)[)]?\s*(?:<=|>=|=|≈|≠|≤|≥|<|>)\s*\d+(?:[.,]\d+)?")
 MATH_IMPLICIT_EQ_RE = re.compile(r"(?<!\w)[A-Za-z](?:[₀-₉])?\s*=\s*\d+[A-Za-z](?:[₀-₉])?(?:\s*/\s*(?:ε|\\epsilon))?(?!\w)")
 MATH_TRAILING_UNIT_RE = re.compile(r"\s*(?:km²|km2|m²|m2|km³|km3|m³|m3)(?![A-Za-zÀ-ỹ])", re.I)
 
@@ -244,6 +275,9 @@ def _math_candidate(text: str, start: int, end: int, token: str) -> Candidate:
     return Candidate(start, end, "MATH", token.strip(), 0)
 
 def _math_candidates(text: str) -> Iterable[Candidate]:
+    for pattern in (LIMIT_RE, TEX_ATOM_RE, FUNCTION_RE, SCRIPTED_RE, SCRIPT_ONLY_RE, SYMBOL_RE):
+        for m in pattern.finditer(text):
+            yield Candidate(m.start(), m.end(), "MATH", m.group(), 0)
     for pattern in (CARDINALITY_RE, ROOT_EXPR_RE, MATH_POWER_EQ_RE, MATH_IMPLICIT_EQ_RE):
         for m in pattern.finditer(text):
             yield _math_candidate(text, m.start(), m.end(), m.group())
@@ -255,7 +289,7 @@ def _math_candidates(text: str) -> Iterable[Candidate]:
                 if not MATH_CUE.search(text) and not re.search(r"[=<>≤≥≈≠]", token):
                     continue
             if pattern is MATH_EXPR_RE and "-" in token and not re.search(r"[=<>≤≥≈≠+×÷∈∉⊂⊆∩∪]", token):
-                if not MATH_CUE.search(text):
+                if not MATH_CUE.search(text) and text.strip().rstrip(".,;:!?") != token:
                     continue
             yield _math_candidate(text, m.start(), m.end(), token)
     for m in FRACTION_REL_RE.finditer(text):
@@ -267,8 +301,18 @@ def _math_candidates(text: str) -> Iterable[Candidate]:
         if MATH_CUE.search(around) or re.search(r"[∈∉{}|]", around):
             yield Candidate(m.start(), m.end(), "MATH", token, 0)
     # Standalone symbols still need a spoken form.
-    for m in re.finditer(r"∅|∀|∃|√\s*\d+|π|∞", text):
+    for m in re.finditer(r"(?<!\w)N\*(?![\w])|<=|>=|≤|≥|∈|∉|∅|∀|∃|×|\*|√\s*\d+|π|∞", text):
         yield Candidate(m.start(), m.end(), "MATH", m.group(), 0)
+    if MATH_CUE.search(text):
+        for m in re.finditer(r"(?<!\w)[A-Z](?!\w)", text):
+            yield Candidate(m.start(), m.end(), "MATH", m.group(), 1)
+        for m in re.finditer(r"(?<!\w)x(?!\w)", text):
+            yield Candidate(m.start(), m.end(), "MATH", m.group(), 1)
+    for m in re.finditer(r"(?<!\w)\d+x(?!\w)", text):
+        yield Candidate(m.start(), m.end(), "MATH", m.group(), 1)
+    if text.strip() == "x":
+        start = text.index("x")
+        yield Candidate(start, start + 1, "MATH", "x", 1)
 
 
 def find_candidates(text: str) -> list[Candidate]:
@@ -328,6 +372,18 @@ def find_candidates(text: str) -> list[Candidate]:
             if prefix:
                 start = prefix.start()
             found.append(Candidate(start,m.end(),"DATE",text[start:m.end()],1))
+    # Use the trained context model for ambiguous short dotted numbers.
+    # Explicit date prefixes and longer mathematical expressions retain priority.
+    if CONTEXT_MODEL:
+        for m in re.finditer(r"(?<![\w./])\d{1,2}\.\d{1,2}(?![\w/]|[.,]\d)", text):
+            a, b = map(int, m.group().split("."))
+            if not (1 <= a <= 31 and 1 <= b <= 12):
+                continue
+            if re.search(r"(?i)\b(?:ngày|hôm)\s+$", text[:m.start()]):
+                continue
+            label = predict_context(text, m.group(), CONTEXT_MODEL)
+            found = [c for c in found if not (c.start == m.start() and c.end == m.end() and c.cls in ("DATE", "DECIMAL"))]
+            found.append(Candidate(m.start(), m.end(), label, m.group(), 1))
     found.sort(key=lambda c: (c.start, -(c.end-c.start), c.priority))
     chosen: list[Candidate] = []
     cursor = -1
@@ -371,12 +427,39 @@ def _letter(text: str) -> str:
     table = {"A":"a", "B":"bê", "C":"xê", "D":"dê", "E":"e", "F":"ép", "G":"giê", "H":"hát",
              "I":"i", "J":"giê", "K":"ca", "L":"el", "M":"em", "N":"en", "O":"ô", "P":"pê",
              "Q":"quy", "R":"rờ", "S":"ét", "T":"tê", "U":"u", "V":"vê", "W":"vê kép", "X":"ích",
-             "Y":"i dài", "Z":"dét", "x":"ích", "y":"i", "z":"dét", "n":"en", "s":"ét", "i":"i"}
+             "Y":"i dài", "Z":"dét", "a":"a", "b":"bê", "x":"ích", "y":"i dài", "z":"dét", "n":"en", "s":"ét", "i":"i"}
     return table.get(text, " ".join(table.get(ch, ch) for ch in text))
 
 
+def _script_base(value: str) -> str:
+    if value.isdigit():
+        return integer_words(value)
+    if value in GREEK:
+        return GREEK[value]
+    return _math_symbol(value)
+
+
+def _script_content(value: str, kind: str) -> str:
+    if re.fullmatch(r"[-−+]\d+", value):
+        return ("âm " if value[0] in "-−" else "dương ") + integer_words(value[1:])
+    if value.isdigit():
+        return " ".join(DIGITS[int(c)] for c in value) if len(value) > 1 and value.startswith("0") else integer_words(value)
+    if len(value) == 1 and value.isalpha():
+        if value == "n":
+            return "en nờ" if kind == "sub" else "en"
+        return GREEK.get(value, _letter(value if value in "xbiyz" else value.upper()))
+    if value.isalpha():
+        return " ".join(_script_content(c, kind) for c in value)
+    return _read_condition(value)
+
+
+def _expand_scripted(text: str) -> str:
+    return expand_scripts(text, _script_base, _script_content)
+
+
 def _read_condition(text: str) -> str:
-    s = text.strip().strip("() ")
+    s = _expand_scripted(text.strip().strip("() "))
+    s = "".join(GREEK.get(c, c) for c in s)
     # Parenthesized conjunctions in set-builder notation.
     parts = re.split(r"\s*(?:∧|\\land)\s*", s)
     if len(parts) > 1:
@@ -397,6 +480,7 @@ def _read_condition(text: str) -> str:
     s = re.sub(r"\^2|²", " bình phương", s)
     s = re.sub(r"\^3|³", " mũ ba", s)
     s = re.sub(r"\s*([+−-])\s*", lambda m: " cộng " if m[1] == "+" else " trừ ", s)
+    s = SYMBOL_RE.sub(lambda m: " " + SYMBOLS[m[0]] + " ", s)
     s = re.sub(r"\s+", " ", s).strip()
     # Speak digits as Vietnamese words without rewriting the already expanded operators.
     s = re.sub(r"\d+(?:[.,]\d+)?", lambda m: read_number(m.group()), s)
@@ -437,6 +521,19 @@ def _set_expression(text: str) -> str | None:
 
 def math_words(token: str) -> str:
     s = token.strip().rstrip(".,;:!?")
+    if TEX_ATOM_RE.fullmatch(s):
+        return _math_fragment(s)
+    if s in SYMBOLS:
+        return SYMBOLS[s]
+    if SCRIPT_ONLY_RE.fullmatch(s):
+        kind, value = decode_part(s)
+        return ("chỉ số " if kind == "sub" else "mũ ") + _script_content(value, kind)
+    if LIMIT_RE.fullmatch(s):
+        operator = "tổng" if s[0] in "∑Σ" else SYMBOLS[s[0]]
+        parts = [decode_part(p) for p in PART_RE.findall(s[1:])]
+        lower = next((_script_content(v, k) for k, v in parts if k == "sub"), "")
+        upper = next((_script_content(v, k) for k, v in parts if k == "sup"), "")
+        return operator + (" từ " + lower if lower else "") + (" đến " + upper if upper else "")
     # Parse set-builder comprehensions before individual operators. In this notation,
     # slash or vertical bar is read as "sao cho", and braces mark a set.
     brace_start = s.find("{")
@@ -452,7 +549,15 @@ def math_words(token: str) -> str:
 
 
 def _math_fragment(text: str) -> str:
-    s = text.strip()
+    s = FUNCTION_RE.sub(lambda m: FUNCTION_NAMES[m["name"]] + " của " + _math_fragment(m["arg"]), text.strip())
+    def fraction(m):
+        numerator, denominator = _math_fragment(m[1]), _math_fragment(m[2])
+        if re.fullmatch(r"[A-Za-z0-9]+", m[1]) and re.fullmatch(r"[A-Za-z0-9]+", m[2]):
+            return numerator + " phần " + denominator
+        return "phân số có tử " + numerator + " và mẫu " + denominator
+    s = re.sub(r"\\frac\{([^{}]+)\}\{([^{}]+)\}",
+               fraction, s)
+    s = _expand_scripted(s)
     s = re.sub(r"(?i)(?<!\w)(km²|km2|m²|m2|km³|km3|m³|m3)(?!\w)", lambda m: unit_words(m[1]), s)
     # Preserve the conventional N* notation before treating '*' as an operator.
     s = re.sub(r"\bN\s*\*", "tập số tự nhiên dương", s)
@@ -464,6 +569,8 @@ def _math_fragment(text: str) -> str:
     s = re.sub(r"\\frac\{(\d+)\}\{(\d+)\}", lambda m: read_number(m[1])+" phần "+read_number(m[2]), s)
     s = re.sub(r"\\sqrt\{([^{}]+)\}", lambda m: "căn bậc hai của " + _math_fragment(m[1]), s)
     s = re.sub(r"\\overline\{([^{}]+)\}", lambda m: "phần bù của " + _math_fragment(m[1]), s)
+    s = s.replace("<=", "≤").replace(">=", "≥")
+    s = SYMBOL_RE.sub(lambda m: " " + SYMBOLS[m[0]] + " ", s)
     replacements = [
         (r"\\varnothing|\\emptyset|∅", " tập rỗng "),
         (r"\\epsilon|ε", " epsilon "),
@@ -480,7 +587,7 @@ def _math_fragment(text: str) -> str:
     s = s.replace(r"\left", "").replace(r"\right", "")
     for pattern, spoken in replacements:
         s = re.sub(pattern, spoken, s)
-    s = s.replace("−", " trừ ").replace("-", " trừ ").replace("*", " sao ")
+    s = s.replace("−", " trừ ").replace("-", " trừ ").replace("*", " nhân ")
     s = re.sub(r"(?<=\d)\s*[xX]\s*(?=\d)", " nhân ", s)
     s = s.replace("√", " căn bậc hai của ").replace("π", " pi ").replace("∞", " vô cùng ")
     s = re.sub(r"\\mathrm\{([^{}]+)\}", r"\1", s)
@@ -529,8 +636,7 @@ def _normalize_token(token: str, cls: str) -> str:
     if cls in ("MEASURE", "FREQUENCY"):
         return numeric_with_unit(t)
     if cls == "ABBREVIATION":
-        normalized = t.lower().replace(".", "").strip()
-        return ABBREVIATIONS.get(normalized, " ".join(_letter(ch) for ch in t if ch.isalpha()))
+        return ABBREVIATION_LOOKUP.get(_abbreviation_key(t), " ".join(_letter(ch) for ch in t if ch.isalpha()))
     if cls == "IDENTIFIER":
         if re.fullmatch(r"[2-6]G", t, re.I):
             return integer_words(t[0]) + " gờ"
@@ -540,12 +646,63 @@ def _normalize_token(token: str, cls: str) -> str:
     return t
 
 
+def prepare_copied_math(text: str) -> tuple[str, list[str]]:
+    """Handle copy escapes and OCR substitutions corroborated by the prose."""
+    s = text
+    notes: list[str] = []
+    s = re.sub(r"\\[ \t]*(?=\r?\n|$)", "", s)
+    s = re.sub(r"\\([*<>=|{}])", r"\1", s)
+    s = expand_tex_symbols(s)
+    s = s.replace(r"\times", "×").replace(r"\cdot", "×")
+    s = s.translate(str.maketrans({"ℝ":"R", "ℕ":"N", "ℤ":"Z", "ℚ":"Q", "ℂ":"C"}))
+
+    def repair_bound(m):
+        domain, low, var, high = m.groups()
+        lower = re.search(r"lớn hơn\s+(?:" + low + "|" + integer_words(low) + r")\b", s, re.I)
+        upper = re.search(r"nhỏ hơn\s+(?:" + high + "|" + integer_words(high) + r")\b", s, re.I)
+        if lower and upper:
+            notes.append("Đã sửa dấu phân cách tập hợp bị dính số theo phần diễn giải.")
+            return f"{domain} | {low} < {var} < {high}"
+        return m.group()
+    s = re.sub(r"\b([RNZQC])\s+1(\d)\s*<\s*([A-Za-z])\s*<\s*(\d)\b", repair_bound, s)
+    if "∈" in s or re.search(r"không thuộc|thuộc", s, re.I):
+        def repair_member(m):
+            notes.append("Đã sửa ký hiệu € và chữ I giống hình trong quan hệ thuộc.")
+            return m[1] + " ∈ I"
+        s = re.sub(r"\b(\d+)\s*€\s*Ι\b", repair_member, s)
+    def repair_not_member(m):
+        number, name = m.groups()
+        if re.search(r"\b" + number + r"\s+không thuộc\s+" + name + r"\b", s[m.end():m.end()+100], re.I):
+            notes.append("Đã sửa dấu trừ thành dấu không thuộc theo lời giải thích đi kèm.")
+            return f"{number} ∉ {name}"
+        return m.group()
+    s = re.sub(r"\b(\d+)\s*[-−]\s*([A-Z])\b", repair_not_member, s)
+    if re.search(r"thanh đứng\s*\(1\)", s, re.I):
+        s = re.sub(r"(thanh đứng)\s*\(1\)", r"\1 (dấu gạch dọc)", s, flags=re.I)
+        notes.append("Đã sửa số 1 cạnh cụm thanh đứng theo ngữ cảnh.")
+    s = re.sub(r"(ngoặc nhọn)\s*\(\{\}\)", r"\1 (mở và đóng ngoặc nhọn)", s, flags=re.I)
+    def read_list(m):
+        return m[1] + ", ".join(integer_words(n) for n in m[2].split(","))
+    s = re.sub(r"(\bsố\s+)(\d+(?:,\d+){2,})(?![\d,])", read_list, s, flags=re.I)
+
+    # Numeric x is multiplication; isolated x and 2x remain variables.
+    s = re.sub(r"(?<=\d)\s*[xX]\s*(?=\d)", " × ", s)
+    if MATH_CUE.search(s) or re.fullmatch(r"\s*[\dA-Za-z ()+−*/×=<>≤≥.]+\s*", s):
+        s = re.sub(r"(?<!\w)([A-Za-z]|\d+)\s+[xX]\s+(?=([A-Za-z]|\d+)(?!\w))",
+                   lambda m: m[1] + " × ", s)
+    s = re.sub(r"(?<=[0-9A-Za-z)])\s*\*\s*(?=[0-9(]|[A-Za-z](?!\w))", " × ", s)
+    if "€" in s or re.search(r"[∈∉]\s*[RNZQC]\s+1\d\s*<", s):
+        notes.append("Có ký hiệu có thể lỗi khi sao chép. Hãy đối chiếu tài liệu gốc.")
+    return s, list(dict.fromkeys(notes))
+
+
 def normalize_text(text: str, token_class_hint: str | None = None) -> dict:
     """Return a normalized sentence plus token-level trace for the web demo."""
     raw = str(text or "").strip()
+    raw, notes = prepare_copied_math(raw)
     # A chain of word labels joined with > is a navigation/step sequence, not
     # a greater-than relation. Commas provide a short, audible pause in TTS.
-    if raw.count(">") >= 2 and not MATH_CUE.search(raw) and not re.search(r"\d\s*>\s*\d", raw):
+    if raw.count(">") >= 2 and ">=" not in raw and not MATH_CUE.search(raw) and not re.search(r"\d\s*>\s*\d", raw):
         raw = re.sub(r"\s*>\s*", ", ", raw)
     if not raw:
         return {"normalized_text":"", "tokens":[], "message":"Nhập văn bản để chuẩn hóa."}
@@ -563,6 +720,8 @@ def normalize_text(text: str, token_class_hint: str | None = None) -> dict:
         parts.append(raw[cursor:c.start])
         spoken=_normalize_token(c.token,c.cls)
         prefix = raw[:c.start].rstrip()
+        if c.cls == "MATH" and c.token == "N*" and re.search(r"\btập\s*$", raw[:c.start], re.I):
+            spoken = "số tự nhiên dương"
         if c.cls in ("DATE", "TIME") and spoken.startswith("ngày ") and (not prefix or prefix.endswith((".", "!", "?", "\n"))):
             spoken = "N" + spoken[1:]
         parts.append(spoken)
@@ -573,7 +732,10 @@ def normalize_text(text: str, token_class_hint: str | None = None) -> dict:
     result=re.sub(r"[ \t]{2,}"," ",result)
     result=re.sub(r"\s+([,.;:!?])",r"\1",result)
     result=re.sub(r"([,;:])(?=\S)",r"\1 ",result)
-    return {"normalized_text":result.strip(),"tokens":trace,"message":f"Đã nhận diện {len(trace)} token."}
+    message = f"Đã nhận diện {len(trace)} token."
+    if notes:
+        message += " " + " ".join(notes)
+    return {"normalized_text":result.strip(),"tokens":trace,"message":message,"notes":notes}
 
 
 def normalize_token(token: str, token_class: str) -> str:

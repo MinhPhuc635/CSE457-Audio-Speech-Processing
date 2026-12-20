@@ -1,0 +1,31 @@
+﻿record_id,raw_sentence,token,token_class,normalized_text,review_note
+ABBREVIATION_00_00,Tài liệu có viết tắt PGS.TS.,PGS.TS,ABBREVIATION,phó giáo sư tiến sĩ,Đối chiếu cách mở rộng viết tắt theo từ điển.
+ABBREVIATION_04_05,Tài liệu giải thích GS.,GS,ABBREVIATION,giáo sư,Đối chiếu cách mở rộng viết tắt theo từ điển.
+ABBREVIATION_08_10,Giảng viên giới thiệu QCVN.,QCVN,ABBREVIATION,quy chuẩn Việt Nam,Đối chiếu cách mở rộng viết tắt theo từ điển.
+CARDINAL_00_00,Mạch có 273 phần tử.,273,CARDINAL,hai trăm bảy mươi ba,Đối chiếu số nguyên và các hàng đọc.
+CARDINAL_04_05,Thiết bị đếm được 1378 xung.,1378,CARDINAL,một nghìn ba trăm bảy mươi tám,Đối chiếu số nguyên và các hàng đọc.
+CARDINAL_08_10,Bộ lọc dùng 2483 hệ số.,2483,CARDINAL,hai nghìn bốn trăm tám mươi ba,Đối chiếu số nguyên và các hàng đọc.
+DATE_00_00,Buổi đo được lên lịch vào 01/01/2026.,01/01/2026,DATE,ngày một tháng một năm hai nghìn hai mươi sáu,"Đối chiếu ngày, tháng và năm nếu có."
+DATE_04_05,Nhóm chọn mốc 06/08/2030 để nghiệm thu.,06/08/2030,DATE,ngày sáu tháng tám năm hai nghìn ba mươi,"Đối chiếu ngày, tháng và năm nếu có."
+DATE_08_10,Đợt hiệu chuẩn dự kiến vào 11/03/2034.,11/03/2034,DATE,ngày mười một tháng ba năm hai nghìn ba mươi bốn,"Đối chiếu ngày, tháng và năm nếu có."
+DECIMAL_00_00,"Sai số đo được là 1,1.","1,1",DECIMAL,một phẩy một,Đọc phần lẻ như số nguyên theo quy ước.
+DECIMAL_04_05,"Kết quả phép chia là 10,20.","10,20",DECIMAL,mười phẩy hai mươi,Đọc phần lẻ như số nguyên theo quy ước.
+DECIMAL_08_10,"Trong phép tính, số thập phân là 19,19.","19,19",DECIMAL,mười chín phẩy mười chín,Đọc phần lẻ như số nguyên theo quy ước.
+FREQUENCY_00_00,Tần số lấy mẫu là 1 Hz.,1 Hz,FREQUENCY,một héc,Đối chiếu tiền tố đơn vị héc.
+FREQUENCY_04_05,Tần số trung tâm là 86 kHz.,86 kHz,FREQUENCY,tám mươi sáu ki lô héc,Đối chiếu tiền tố đơn vị héc.
+FREQUENCY_08_10,Xung nhịp đạt 171 MHz.,171 MHz,FREQUENCY,một trăm bảy mươi mốt mê ga héc,Đối chiếu tiền tố đơn vị héc.
+IDENTIFIER_00_00,Mã thiết bị là A-021.,A-021,IDENTIFIER,a gạch ngang không hai một,"Đọc mã theo từng ký tự, giữ số không đầu."
+IDENTIFIER_04_05,Phiên bản phần cứng có mã A-106.,A-106,IDENTIFIER,a gạch ngang một không sáu,"Đọc mã theo từng ký tự, giữ số không đầu."
+IDENTIFIER_08_10,Kênh truyền có mã A-191.,A-191,IDENTIFIER,a gạch ngang một chín một,"Đọc mã theo từng ký tự, giữ số không đầu."
+MATH_00_00,Xét biểu thức x ∈ R.,x ∈ R,MATH,ích thuộc tập số thực,Đối chiếu toán tử và tên biến hoặc tập số.
+MATH_04_05,Bài toán yêu cầu xét a ≈ b.,a ≈ b,MATH,a xấp xỉ bê,Đối chiếu toán tử và tên biến hoặc tập số.
+MATH_08_10,Ví dụ toán học là x² = 4.,x² = 4,MATH,ích mũ hai bằng bốn,Đối chiếu toán tử và tên biến hoặc tập số.
+MEASURE_00_00,Phiếu đo ghi 21 m.,21 m,MEASURE,hai mươi mốt mét,Đối chiếu giá trị và cách đọc đơn vị.
+MEASURE_04_05,Bảng số liệu ghi 106 g.,106 g,MEASURE,một trăm lẻ sáu gam,Đối chiếu giá trị và cách đọc đơn vị.
+MEASURE_08_10,Bản ghi lưu giá trị 191 W.,191 W,MEASURE,một trăm chín mươi mốt oát,Đối chiếu giá trị và cách đọc đơn vị.
+PERCENT_00_00,Tỷ lệ lỗi là 22%.,22%,PERCENT,hai mươi hai phần trăm,Đọc số rồi thêm phần trăm.
+PERCENT_04_05,Bộ đếm báo 8%.,8%,PERCENT,tám phần trăm,Đọc số rồi thêm phần trăm.
+PERCENT_08_10,Mức tải trung bình là 93%.,93%,PERCENT,chín mươi ba phần trăm,Đọc số rồi thêm phần trăm.
+TIME_00_00,Ca đo bắt đầu lúc 00:00.,00:00,TIME,không giờ không phút,"Đối chiếu giờ và phút, giữ mốc giờ không."
+TIME_04_05,Máy được bật lúc 09:19.,09:19,TIME,chín giờ mười chín phút,"Đối chiếu giờ và phút, giữ mốc giờ không."
+TIME_08_10,Dữ liệu được lưu lúc 18:38.,18:38,TIME,mười tám giờ ba mươi tám phút,"Đối chiếu giờ và phút, giữ mốc giờ không."

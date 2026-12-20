@@ -1,0 +1,72 @@
+{
+  "labels": [
+    "DATE",
+    "DECIMAL"
+  ],
+  "docs": {
+    "DECIMAL": 60,
+    "DATE": 60
+  },
+  "counts": {
+    "DATE": {
+      "w:hồ": 20,
+      "w:sơ": 20,
+      "w:ghi": 60,
+      "w:thời": 20,
+      "w:điểm": 20,
+      "b:hồ_sơ": 20,
+      "b:sơ_ghi": 20,
+      "b:ghi_thời": 20,
+      "b:thời_điểm": 20,
+      "cue:date": 120,
+      "w:lịch": 20,
+      "w:bảo": 20,
+      "w:trì": 20,
+      "b:lịch_bảo": 20,
+      "b:bảo_trì": 20,
+      "b:trì_ghi": 20,
+      "w:bản": 20,
+      "w:được": 20,
+      "w:lập": 20,
+      "w:vào": 20,
+      "b:bản_ghi": 20,
+      "b:ghi_được": 20,
+      "b:được_lập": 20,
+      "b:lập_vào": 20
+    },
+    "DECIMAL": {
+      "w:biểu": 20,
+      "w:thức": 20,
+      "w:dùng": 20,
+      "w:số": 40,
+      "w:thập": 20,
+      "w:phân": 20,
+      "b:biểu_thức": 20,
+      "b:thức_dùng": 20,
+      "b:dùng_số": 20,
+      "b:số_thập": 20,
+      "b:thập_phân": 20,
+      "cue:number": 180,
+      "w:hệ": 20,
+      "w:trong": 20,
+      "w:phép": 20,
+      "w:tính": 20,
+      "w:bằng": 20,
+      "b:hệ_số": 20,
+      "b:số_trong": 20,
+      "b:trong_phép": 20,
+      "b:phép_tính": 20,
+      "b:tính_bằng": 20,
+      "w:nhiệt": 20,
+      "w:độ": 20,
+      "w:trung": 20,
+      "w:bình": 20,
+      "w:đạt": 20,
+      "b:nhiệt_độ": 20,
+      "b:độ_trung": 20,
+      "b:trung_bình": 20,
+      "b:bình_đạt": 20
+    }
+  },
+  "vocab_size": 55
+}
